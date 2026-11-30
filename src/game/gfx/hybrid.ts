@@ -77,7 +77,7 @@ export class HybridRenderer {
   /** Called after the 2D raycaster rendered. Returns false when nothing was drawn (2D shows through). */
   frame(f: FrameInput, now: number): boolean {
     const r = this.gpu ?? this.gl; if (!r || this.lost) return false;
-    const s = this.settings, dt = this.lastT ? (now - this.lastT) / 1000 : 0.016;
+    const s = this.settings.reducedMotion ? { ...this.settings, filmGrain: false, chromaticAberration: false, depthOfField: false, lensFlares: false } : this.settings, dt = this.lastT ? (now - this.lastT) / 1000 : 0.016;
     if (!shouldRender(now - this.lastT, s.maxFps)) return true;
     if (this.lastT) this.meter.push(now - this.lastT);
     this.lastT = now;

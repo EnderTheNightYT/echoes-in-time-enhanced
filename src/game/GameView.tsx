@@ -41,6 +41,7 @@ import { HUD_ART } from './hud-art';
 import { PalimpsestPanel, PalimpsestBookCard } from './PalimpsestPanel';
 import bookWorldUrl from '@/assets/palimpsest/book-world.png';
 import { Button } from '@/components/ui/button';
+import { gfxStore } from "./gfx/settings";
 import { HybridRenderer } from './gfx/hybrid';
 import { GfxPanel, GfxStats } from './GfxPanel';
 import { CameraPanel } from './CameraPanel';
@@ -73,7 +74,8 @@ import { MpEntry, MpConnect, MpLobby, MpHud, MpPanel, useMp } from './net/MpUi';
 
 const load = (src: string) => new Promise<HTMLImageElement>((r, reject) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => reject(new Error('No se pudo cargar la ilustración')); i.src = src; });
 let gfxRef: HybridRenderer | null = null;
-const gfxStats = () => gfxRef?.stats() ?? null;
+let worldRef: SpriteWorld | null = null;
+const gfxStats = () => worldRef?.active ? worldRef.stats : gfxRef?.stats() ?? null;
 const RC = ["text-rarity-0", "text-rarity-1", "text-rarity-2", "text-rarity-3", "text-rarity-4"];
 
 export default function GameView() {
@@ -130,7 +132,7 @@ export default function GameView() {
     ctx.imageSmoothingEnabled = false;
     let spriteWorld: SpriteWorld | null = null;
     try { spriteWorld = new SpriteWorld(); } catch (e) { console.warn('Vista 3D no disponible; se mantiene la perspectiva original.', e); }
-    const renderWorld = () => { const alt=!!spriteWorld&&!spriteWorld.lost&&g.camera.mode!=='fp'&&g.mode!=='title'; if(canvas.current){canvas.current.style.objectFit=alt?'fill':'cover';canvas.current.dataset.camera=g.camera.mode;} if (alt) spriteWorld.frame(g, ctx); else {g.worldReticle=null;g.render(ctx);} if (canvas.current && g.mode === 'play') canvas.current.dataset.sceneReady = 'true'; };
+    const renderWorld = () => { worldRef=spriteWorld; if(spriteWorld) spriteWorld.active=g.camera.mode!=="fp"&&g.mode!=="title"&&!spriteWorld.lost; const alt=!!spriteWorld&&!spriteWorld.lost&&g.camera.mode!=='fp'&&g.mode!=='title'; if(canvas.current){canvas.current.style.objectFit=alt?'fill':'cover';canvas.current.dataset.camera=g.camera.mode;} if (alt) spriteWorld.frame(g, ctx); else {g.worldReticle=null;g.render(ctx);} if (canvas.current && g.mode === 'play') canvas.current.dataset.sceneReady = 'true'; };
     let zoneStreamer: ZoneStreamer | null = null; let cleanupBoot = () => {};
     const hybrid = gpuHost.current ? new HybridRenderer(gpuHost.current, matchMedia("(pointer: coarse)").matches) : null; gfxRef = hybrid;
     const occ = new Uint8Array(MAP_SIZE * MAP_SIZE * 2);
@@ -232,7 +234,7 @@ export default function GameView() {
       const inp = input.current;
       if (mp.active) mp.frame(g, dt, g.mode === "play" ? inp : idleInput); else g.update(dt, inp); if (g.mode === "play") zoneStreamer?.update(g.floor);
       { const cv = canvas.current, root = cv?.parentElement; if (cv && root) { const R = LEGIBILITY.swayActorRadius, crisp = g.mode === "play" && (g.enemies.some(e => !e.dead && Math.abs(e.x - g.px) < R && Math.abs(e.y - g.py) < R) || g.remotes.some(r => Math.abs(r.x - g.px) < R && Math.abs(r.y - g.py) < R));
-        const s = g.mode === "play" ? walkSway(g.time, Math.hypot(g.vx, g.vy), g.pz <= 0.01, crisp) : walkSway(0, 0);
+        const s = g.mode === "play" && !gfxStore.get().reducedMotion ? walkSway(g.time, Math.hypot(g.vx, g.vy), g.pz <= 0.01, crisp) : walkSway(0, 0);
         const tf = s.lines || s.x ? `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) rotate(${s.rot.toFixed(2)}deg) scale(1.03)` : "", bl = s.blur.toFixed(2), li = s.lines.toFixed(2);
         if (tf !== swayCache.tf) { swayCache.tf = tf; cv.style.transform = tf; } if (bl !== swayCache.bl) { swayCache.bl = bl; root.style.setProperty("--walk-blur", `${bl}px`); } if (li !== swayCache.li) { swayCache.li = li; root.style.setProperty("--walk-lines", li); } } }
       if(g.mode!=="play" && document.pointerLockElement===canvas.current) { document.exitPointerLock?.(); input.current=emptyInput(); }

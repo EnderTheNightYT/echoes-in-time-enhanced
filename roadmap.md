@@ -182,3 +182,9 @@
 - [x] Online con menos retardo (envíos más frecuentes). Falta: volver a publicar el servidor de salas en Cloudflare.
 - [x] Ejecutable de Windows (zip en Archivos).
 - [ ] Prueba "piso 1 completo" ya fallaba en el código original; revisar.
+
+## Solicitud actual: comodidad, shaders y descarga
+- [x] Reducir mareo y alejar la cámara con ajustes persistentes.
+- [x] Optimizar vistas externas con resolución adaptable y sombras limitadas.
+- [x] Adaptar tratamiento de color de ABERRANT DREAMS en los tres caminos gráficos y documentar límites.
+- [x] Entregar descarga de Windows actualizada y comprobar el contenido.

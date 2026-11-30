@@ -8,7 +8,7 @@ export const CAMERA_HINT: Record<CameraMode, string> = {
   fp: "Ves por los ojos de El Desconocido.", shoulder: "La cámara va detrás de tu hombro derecho.", front: "La cámara te mira de frente.",
   top: "Escenario 3D desde arriba.", iso: "Escenario 3D en diagonal.",
 };
-export const CAMERA_DIST = { min: 2.5, max: 9, def: 5 } as const;
+export const CAMERA_DIST = { min: 2.5, max: 12, def: 6.5 } as const;
 const KEY = "ars_anima_camera";
 export const clampDist = (d: number) => Math.max(CAMERA_DIST.min, Math.min(CAMERA_DIST.max, Number.isFinite(d) ? d : CAMERA_DIST.def));
 export function loadCamera(): CameraSettings {

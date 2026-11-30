@@ -66,3 +66,6 @@
 - GPU lighting never lets reflections replace floor/ceiling/sprite albedo (diffuse floor 0.85, ambient spec damped) and FXAA skips near depth edges. Why: floors went mirror-black and sprites blurred in first person.
 - WebGPU G-buffer color texture needs RENDER_ATTACHMENT usage for copyExternalImageToTexture. Why: without it every texture rendered blank.
 - Actor legibility (rim outline, pixel contrast, actor fog cap, external/aerial scale, 3D emissive) lives in browser-safe `sprite-legibility.ts` (tested); engine and sprite-world only wrap images with `legible()`; live canvases are flagged so tint/fog variants are redrawn. Why: visibility tuning stays presentation-only and in one place.
+
+- Alternate cameras reuse DrsController and refresh shadows at most 10 Hz; their stats feed the existing HUD. Why: quality controls reduce GPU work outside first person.
+- ABERRANT DREAMS display-space shoulder and split toning live in `gfx/dream-look.ts`, reused by GLSL, WGSL and alternate cameras without extra passes; reduced motion is persisted in the existing graphics store. Why: matching color treatment and comfort without duplicating the pipeline.

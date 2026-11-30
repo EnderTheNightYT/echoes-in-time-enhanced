@@ -4,6 +4,7 @@
  * are addressed in source pixels with y down: sp = vec2(vUv.x, 1 - vUv.y) * uSrc.
  * Motion blur is intentionally not part of this pipeline.
  */
+import { DREAM_GLSL } from "./dream-look";
 export const MAX_LIGHTS = 16;
 
 export const VERT = /* glsl */ `#version 300 es
@@ -244,6 +245,7 @@ uniform float uHdrScale; uniform float uExposure; uniform float uBloomI; uniform
 uniform float uVolOn; uniform float uGrain; uniform float uCA; uniform float uVignette; uniform float uHurt; uniform float uDof; uniform float uFlares;
 uniform vec4 uFlare[4]; uniform int uNumFlares; uniform vec4 uHeatS[4]; uniform int uNumHeat;
 out vec4 o;
+${DREAM_GLSL}
 vec3 aces(vec3 x){ x *= 0.6; return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 vec3 agx(vec3 c){ // minimal AgX (Troy Sobotka) base + default look
   mat3 inM = mat3(0.842479, 0.0423282, 0.0423756, 0.0784336, 0.878468, 0.0784336, 0.0792237, 0.0791661, 0.879142);
@@ -267,7 +269,7 @@ vec3 hdrSprite(vec2 uv){ vec3 alb = toLin(texture(uColor, vec2(uv.x, 1.0 - uv.y)
 void main(){
   vec2 uv = vUv; bool spr = spriteAt(vUv);
   // Heat distortion near fire lights + screen-space hurt distortion (never over or into a figure).
-  if (!spr) {
+  if (!spr && uCA > 0.0) {
     for (int i = 0; i < 4; i++) { if (i >= uNumHeat) break; vec2 c = uHeatS[i].xy; float r = uHeatS[i].z, dd = length((uv - c) * vec2(1.6, 1.0));
       if (dd < r && uv.y > c.y) uv += vec2(sin(uv.y * 90.0 + uTime * 9.0), 0.0) * 0.0025 * uHeatS[i].w * (1.0 - dd / r); }
     if (uHurt > 0.0) uv += (vec2(ign(gl_FragCoord.xy), ign(gl_FragCoord.yx)) - 0.5) * 0.004 * uHurt;
@@ -288,6 +290,7 @@ void main(){
   c = uTonemap == 1 ? agx(c) : aces(c); // never both
   vec3 s = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   if (uLutMix > 0.0) s = mix(s, texture(uLut, clamp(s, 0.0, 1.0) * (15.0 / 16.0) + 0.5 / 16.0).rgb, uLutMix);
+  if (uLutMix > 0.0) s = dreamLook(s);
   vec2 q = vUv - 0.5; float vig = 1.0 - dot(q, q) * uVignette; s *= vig;
   s = mix(s, s * vec3(1.0, 0.35, 0.3), uHurt * smoothstep(0.1, 0.5, length(q)));
   if (uGrain > 0.0) s += (ign(gl_FragCoord.xy + fract(uTime * 7.0) * 113.0) - 0.5) * uGrain * (spr ? 0.0 : 0.06);

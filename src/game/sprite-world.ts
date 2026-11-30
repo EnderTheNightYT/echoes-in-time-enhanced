@@ -1,3 +1,4 @@
+import { DrsController, baseEffective, degrade } from "./gfx/drs";
 import * as THREE from 'three';
 import type { Game } from './engine';
 import { ENEMY_TYPES } from './data';
@@ -45,20 +46,24 @@ export class SpriteWorld {
   private ambient = new THREE.HemisphereLight();
   private lights: THREE.PointLight[] = [];
   lost = false;
+  active = false;
+  private drs = new DrsController(8, 1.2, 5);
+  private actualScale = 1;
+  private shadowAt = 0;
   private reflection: Reflector;
   private environment: THREE.WebGLRenderTarget | null = null;
   private envRegion = '';
   private width = 320; private height = 200;
   private lastFrame = 0; private frameMs = 16;
-  get stats() { const r=this.renderer.info; return {backend:'webgl2' as const,fps:Math.round(1000/this.frameMs),frameMs:this.frameMs,scale:gfxStore.get().renderScale,drsStep:0,drawCalls:r.render.calls,lights:this.lights.filter(l=>l.intensity>0).length+2,shadowLights:this.sun.castShadow?1:0,memoryMB:(r.memory.textures*.1),width:this.width,height:this.height,lightW:this.width,lightH:this.height}; }
+  get stats() { const r=this.renderer.info; return {backend:'webgl2' as const,fps:Math.round(1000/this.frameMs),frameMs:this.frameMs,scale:this.actualScale,drsStep:this.drs.step,drawCalls:r.render.calls,lights:this.lights.filter(l=>l.intensity>0).length+2,shadowLights:this.sun.castShadow?1:0,memoryMB:(r.memory.textures*.1),width:this.width,height:this.height,lightW:this.width,lightH:this.height}; }
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ alpha: false, antialias: false, preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ alpha: false, antialias: false, preserveDrawingBuffer: false });
     this.renderer.setSize(320, 200, false);
     this.renderer.setPixelRatio(1);
     // A lost GPU context (driver reset, tab switch on weak PCs) must not freeze the game: fall back until restored.
     const el=this.renderer.domElement; el.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;},false); el.addEventListener('webglcontextrestored',()=>{this.lost=false;},false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.scene.add(this.terrain, this.actors,this.sun,this.sun.target,this.ambient);
     this.partMesh.frustumCulled=false;this.partMesh.count=0;this.scene.add(this.partMesh);
@@ -126,12 +131,16 @@ export class SpriteWorld {
   }
   frame(g: Game, ctx: CanvasRenderingContext2D) {
     const now=performance.now();if(this.lastFrame)this.frameMs+=(now-this.lastFrame-this.frameMs)*.1;this.lastFrame=now;
-    const settings=gfxStore.get(), display={width:ctx.canvas.clientWidth,height:ctx.canvas.clientHeight}, aspect=display.width/Math.max(1,display.height);
+    const requested=gfxStore.get();
+    if(requested.dynamicResolution&&!document.hidden)this.drs.update(this.frameMs,Math.min(.1,this.frameMs/1000),requested.maxFps);else this.drs.step=0;
+    const effective=degrade(baseEffective(requested),this.drs.step,requested.preset==='auto');
+    this.actualScale=effective.renderScale;
+    const settings={...requested,shadowQuality:effective.shadowQuality,shadowDistance:effective.shadowDistance}, display={width:ctx.canvas.clientWidth,height:ctx.canvas.clientHeight}, aspect=display.width/Math.max(1,display.height);
     // Match the displayed aspect, so mobile no longer crops the player or aim ray.
     // Render 1:1 with the 320x200 output: no resampling, so sprites and textures keep crisp square pixels.
-    const renderHeight=ctx.canvas.height,renderWidth=ctx.canvas.width;
+    const renderHeight=Math.max(100,Math.round(ctx.canvas.height*this.actualScale)),renderWidth=Math.max(160,Math.round(ctx.canvas.width*this.actualScale));
     if(this.width!==renderWidth||this.height!==renderHeight){this.width=renderWidth;this.height=renderHeight;this.renderer.setSize(renderWidth,renderHeight,false);this.effects.resize(renderWidth,renderHeight);}
-    this.camera.aspect=aspect;this.camera.updateProjectionMatrix();
+    if(this.camera.aspect!==aspect||this.camera.fov!==settings.fieldOfView){this.camera.fov=settings.fieldOfView;this.camera.aspect=aspect;this.camera.updateProjectionMatrix();}
     this.renderer.toneMapping=settings.tonemapper==='agx'?THREE.AgXToneMapping:THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=settings.exposure;
     this.renderer.shadowMap.enabled=settings.shadowQuality>0&&settings.backend!=='canvas2d';
     const shadowSize=settings.shadowQuality>1?1024:512;if(this.sun.shadow.mapSize.x!==shadowSize){this.sun.shadow.map?.dispose();this.sun.shadow.map=null;this.sun.shadow.mapSize.set(shadowSize,shadowSize);}
@@ -199,6 +208,7 @@ export class SpriteWorld {
     { const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),pos=new THREE.Vector3(),sc=new THREE.Vector3(); let n=0;
       for(const p of (g.arcFx?.length?[...g.parts,...g.arcFx]:g.parts)){ if(n>=400)break; const sz=Math.max(.012,p.size)*(p.soft?1.4:1); pos.set(p.x,p.z,p.y);sc.setScalar(sz);q.setFromEuler(new THREE.Euler(p.x*7,p.y*5,0));m4.compose(pos,q,sc);this.partMesh.setMatrixAt(n,m4);this.partMesh.setColorAt(n,this.partColor.set(p.color));n++; }
       this.partMesh.count=n;this.partMesh.instanceMatrix.needsUpdate=true;if(this.partMesh.instanceColor)this.partMesh.instanceColor.needsUpdate=true; }
+    if(now-this.shadowAt>100){this.renderer.shadowMap.needsUpdate=true;this.shadowAt=now;}
     this.effects.render(settings,g.region.id,g.time,g.hurtFlash); ctx.imageSmoothingEnabled=false; ctx.drawImage(this.renderer.domElement, 0, 0, ctx.canvas.width, ctx.canvas.height);
     if(g.mode==='play'){
       let projected=new THREE.Vector3(hit.x,hit.z,hit.y).project(this.camera);

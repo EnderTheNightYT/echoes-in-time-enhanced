@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gfxStore } from "./gfx/settings";
 import { applyFloor, captureFloor, type FloorState } from "./floor-save";
 import { ChronicleKeeper, type Metric } from './chronicles';
 import { readPlayer } from './run-save';
@@ -3039,15 +3040,16 @@ export class Game {
     const b = this.buf32!;
     const swDt = Math.min(.1, Math.max(0, this.time - this.swayLast)); this.swayLast = this.time;
     const sw = stepWalkSway(this.sway, swDt, Math.hypot(this.vx, this.vy), this.pz <= .02 && this.slideT <= 0 && this.dashT <= 0);
-    const shakeX = (Math.random() - 0.5) * this.shake * 14 + sw.x, shakeY = (Math.random() - 0.5) * this.shake * 14 + sw.y;
+    const comfortable = gfxStore.get().reducedMotion;
+    const shakeX = comfortable ? 0 : (Math.random() - 0.5) * this.shake * 14 + sw.x, shakeY = comfortable ? 0 : (Math.random() - 0.5) * this.shake * 14 + sw.y;
     const horizon = H / 2 + shakeY + (this.slideT > 0 ? 12 : 0);
     const screenY = (z: number, depth: number) => projectHeight(z, eye, depth, H, this.pitch) + horizon - H / 2;
-    const eye = 0.5 + this.pz - (this.slideT > 0 ? 0.25 : 0) - (this.crouching ? 0.22 : 0) + Math.sin(this.time * 9) * 0.015 * Math.min(1, Math.hypot(this.vx, this.vy) / 3);
+    const eye = 0.5 + this.pz - (this.slideT > 0 ? 0.25 : 0) - (this.crouching ? 0.22 : 0) + (comfortable ? 0 : Math.sin(this.time * 9) * 0.015 * Math.min(1, Math.hypot(this.vx, this.vy) / 3));
     const atmosphere=this.sceneryAt();
     const fogDist = this.weather === 4 ? 7 : this.weather === 5 ? 6 : this.weather === 6 || this.darkness ? 6 : this.hasP("vacio") ? 9 : 14;
     const altered=this.alterationAt();
     const fogC = altered?.fog ?? (this.weather === 5 ? [150, 90, 40] : this.weather === 2 ? [40, 90, 30] : this.weather === 4 ? [70, 70, 90] : this.region.fog);
-    const dirX = Math.cos(this.ang), dirY = Math.sin(this.ang), plX = -dirY * 0.8, plY = dirX * 0.8;
+    const dirX = Math.cos(this.ang), dirY = Math.sin(this.ang), plane = Math.tan(gfxStore.get().fieldOfView * Math.PI / 360), plX = -dirY * plane, plY = dirX * plane;
     const tex = this.regionTextures[this.region.id] ?? this.tex, tex2 = this.tex2;
     const tileThemes = Array.from(this.scenicRooms, room => sceneryTheme(this.region.id,room,this.floor));
     const tilePulse = Float64Array.from(this.scenicRooms, (_,tile) => .92+.08*Math.sin(this.time*3+tile*.13));
@@ -3148,7 +3150,7 @@ export class Game {
     ctx.putImageData(this.buf, 0, 0);
     this.gfxRowRays.set(this.rowRays);
     this.gfxCam = { px: this.px, py: this.py, eye, dirX, dirY, plX, plY, pitch: this.pitch, horizonOffset: horizon - H / 2, fogDist, fog: [fogC[0] / 255, fogC[1] / 255, fogC[2] / 255], region: this.region.id, time: this.time,
-      shake: this.shake, hurt: Math.max(0, Math.min(1, this.hurtFlash)), crit: Math.max(0, Math.min(1, this.critFlash)), hpRatio: this.hpMax ? this.hp / this.hpMax : 1, darkness: this.darkness ? 1 : 0, aiming: this.aiming ? 1 : 0 };
+      shake: comfortable ? 0 : this.shake, hurt: Math.max(0, Math.min(1, this.hurtFlash)), crit: Math.max(0, Math.min(1, this.critFlash)), hpRatio: this.hpMax ? this.hp / this.hpMax : 1, darkness: this.darkness ? 1 : 0, aiming: this.aiming ? 1 : 0 };
     ctx.save(); ctx.translate(shakeX, 0);
     // sprites
     type S = { x: number; y: number; z: number; dist: number; draw: (sx: number, sy: number, size: number, dist: number) => void };
@@ -3459,7 +3461,7 @@ export class Game {
     for (const pr of this.projs) { if (pr.friendly) continue; const dx = this.px - pr.x, dy = this.py - pr.y, d = Math.hypot(dx, dy); if (d < 6 && (dx * pr.dx + dy * pr.dy) > 0) arc(Math.atan2(pr.y - this.py, pr.x - this.px), "#ff8a2a", .8, 48, .16); }
     // grano + scanlines
     ctx.fillStyle = "rgba(0,0,0,0.18)"; for (let y = 0; y < H; y += 2) ctx.fillRect(0, y, W, 1);
-    for (let i = 0; i < 160; i++) { ctx.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.1)"; ctx.fillRect(Math.random() * W, Math.random() * H, 1, 1); }
+    for (let i = 0; i < (gfxStore.get().reducedMotion ? 0 : 160); i++) { ctx.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.1)"; ctx.fillRect(Math.random() * W, Math.random() * H, 1, 1); }
     // mira
     ctx.fillStyle = "#ff3355"; ctx.fillRect(W / 2, H / 2, 1, 1);
     if (this.slot === 1) { const gap = Math.round(1.5 * (1 - this.aimBlend) * (this.crouching ? .5 : 1)); ctx.fillStyle = aimedReady(this.aiming,this.aimT) ? "#ffd34a" : "rgba(232,214,184,.85)"; ctx.fillRect(W/2-gap-1,H/2,1,1); ctx.fillRect(W/2+gap+1,H/2,1,1); ctx.fillRect(W/2,H/2-gap-1,1,1); ctx.fillRect(W/2,H/2+gap+1,1,1); }
@@ -3470,7 +3472,7 @@ export class Game {
   drawWeapon(ctx: CanvasRenderingContext2D) {
     const w = this.slot === 0 ? this.melee : this.ranged;
     if (!w?.base) return;
-    const sp = Math.hypot(this.vx, this.vy);
+    const sp = gfxStore.get().reducedMotion ? 0 : Math.hypot(this.vx, this.vy);
     const bobX = Math.sin(this.time * 9) * 8 * Math.min(1, sp / 3), bobY = Math.abs(Math.cos(this.time * 9)) * 7 * Math.min(1, sp / 3);
     const progress=1-this.swingT/this.swingMax;
     const sw=this.swingT>0?Math.sin(Math.min(1,progress)*Math.PI)*.25:0;

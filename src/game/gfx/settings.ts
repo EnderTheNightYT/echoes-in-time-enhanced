@@ -36,16 +36,18 @@ export interface GfxSettings {
   lensFlares: boolean;
   exposure: number;
   showStats: boolean;
+  reducedMotion: boolean;
+  fieldOfView: number;
 }
 
-export const PRESETS: Record<Exclude<Preset, 'custom' | 'auto'>, Omit<GfxSettings, 'preset' | 'backend' | 'showStats' | 'maxFps' | 'tonemapper' | 'exposure'>> = {
-  low: { renderScale: 0.6, dynamicResolution: true, shadowQuality: 0, shadowDistance: 6, ambientOcclusion: 0, globalIllumination: 0, reflectionQuality: 0, volumetricLighting: 0, fogQuality: 0, bloom: 1, colorGrading: true, antiAliasing: 'off', particleQuality: 0, lightQuality: 0, textureQuality: 0, sharpening: 0.2, filmGrain: false, chromaticAberration: false, depthOfField: false, lensFlares: false },
-  medium: { renderScale: 0.75, dynamicResolution: true, shadowQuality: 1, shadowDistance: 9, ambientOcclusion: 1, globalIllumination: 1, reflectionQuality: 1, volumetricLighting: 1, fogQuality: 1, bloom: 2, colorGrading: true, antiAliasing: 'fxaa', particleQuality: 1, lightQuality: 1, textureQuality: 1, sharpening: 0.3, filmGrain: false, chromaticAberration: false, depthOfField: false, lensFlares: false },
+export const PRESETS: Record<Exclude<Preset, 'custom' | 'auto'>, Omit<GfxSettings, 'preset' | 'backend' | 'showStats' | 'maxFps' | 'tonemapper' | 'exposure' | 'reducedMotion' | 'fieldOfView'>> = {
+  low: { renderScale: 0.6, dynamicResolution: true, shadowQuality: 0, shadowDistance: 6, ambientOcclusion: 0, globalIllumination: 0, reflectionQuality: 0, volumetricLighting: 0, fogQuality: 0, bloom: 0, colorGrading: true, antiAliasing: 'off', particleQuality: 0, lightQuality: 0, textureQuality: 0, sharpening: 0.2, filmGrain: false, chromaticAberration: false, depthOfField: false, lensFlares: false },
+  medium: { renderScale: 0.75, dynamicResolution: true, shadowQuality: 1, shadowDistance: 9, ambientOcclusion: 1, globalIllumination: 1, reflectionQuality: 0, volumetricLighting: 0, fogQuality: 1, bloom: 2, colorGrading: true, antiAliasing: 'fxaa', particleQuality: 1, lightQuality: 1, textureQuality: 1, sharpening: 0.3, filmGrain: false, chromaticAberration: false, depthOfField: false, lensFlares: false },
   high: { renderScale: 0.9, dynamicResolution: true, shadowQuality: 2, shadowDistance: 13, ambientOcclusion: 2, globalIllumination: 2, reflectionQuality: 2, volumetricLighting: 2, fogQuality: 2, bloom: 2, colorGrading: true, antiAliasing: 'fxaa', particleQuality: 2, lightQuality: 2, textureQuality: 2, sharpening: 0.35, filmGrain: true, chromaticAberration: true, depthOfField: false, lensFlares: true },
   ultra: { renderScale: 1, dynamicResolution: false, shadowQuality: 3, shadowDistance: 18, ambientOcclusion: 3, globalIllumination: 3, reflectionQuality: 3, volumetricLighting: 3, fogQuality: 3, bloom: 3, colorGrading: true, antiAliasing: 'fxaa', particleQuality: 3, lightQuality: 3, textureQuality: 3, sharpening: 0.4, filmGrain: true, chromaticAberration: true, depthOfField: true, lensFlares: true },
 };
 
-export const DEFAULTS: GfxSettings = { preset: 'auto', backend: 'auto', ...PRESETS.medium, tonemapper: 'aces', maxFps: 60, exposure: 1, showStats: false };
+export const DEFAULTS: GfxSettings = { preset: 'auto', backend: 'auto', ...PRESETS.medium, tonemapper: 'aces', maxFps: 60, exposure: 1, showStats: false, reducedMotion: true, fieldOfView: 85 };
 
 export function applyPreset(s: GfxSettings, preset: Preset): GfxSettings {
   if (preset === 'custom') return { ...s, preset };
@@ -88,6 +90,8 @@ export function sanitize(raw: unknown): GfxSettings {
     lensFlares: bool(r.lensFlares, d.lensFlares),
     exposure: clamp(r.exposure, 0.4, 2.5, d.exposure),
     showStats: bool(r.showStats, d.showStats),
+    reducedMotion: bool(r.reducedMotion, true),
+    fieldOfView: clamp(r.fieldOfView, 70, 100, 85),
   };
 }
 

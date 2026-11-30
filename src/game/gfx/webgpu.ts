@@ -5,6 +5,7 @@
  * Used only when the player picks WebGPU and the browser exposes an adapter; otherwise WebGL2.
  * Uniforms are packed as array<vec4f> so the TS layout matches WGSL alignment exactly.
  */
+import { DREAM_WGSL } from "./dream-look";
 import { MATERIALS, cullLights } from './pbr';
 import { packGBuffer } from './pack';
 import { zoneFog, zoneSun } from './zones';
@@ -24,6 +25,7 @@ struct U { v: array<vec4f, ${WGPU_UNIFORM_VEC4}> };
 struct VO { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); var o: VO; o.pos = vec4f(p * 2.0 - 1.0, 0.0, 1.0); o.uv = vec2f(p.x, 1.0 - p.y); return o; }
+${DREAM_WGSL}
 const PI = 3.14159265;
 fn toLin(c: vec3f) -> vec3f { return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c < vec3f(0.04045)); }
 fn ggx(nh: f32, r: f32) -> f32 { let a = r * r; let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
@@ -74,6 +76,7 @@ fn decodeN(code: i32, dir: vec2f) -> vec3f {
   col = col * u.v[3].y;
   col = select(aces(col), agx(col), u.v[3].z > 0.5);
   var s = select(1.055 * pow(col, vec3f(1.0 / 2.4)) - 0.055, col * 12.92, col < vec3f(0.0031308));
+  if (u.v[7].x > 0.5) { s = dreamLook(s); }
   let q = i.uv - 0.5; s *= 1.0 - dot(q, q) * u.v[3].w;
   s = mix(s, s * vec3f(1.0, 0.35, 0.3), u.v[6].w * smoothstep(0.1, 0.5, length(q)));
   let n = fract(52.9829189 * fract(dot(i.pos.xy + u.v[2].w * 61.0, vec2f(0.06711056, 0.00583715))));
@@ -89,6 +92,7 @@ export function packWgpuUniforms(f: FrameInput, s: GfxSettings, lights: FrameInp
     fog.color[0], fog.color[1], fog.color[2], fog.density * (1 + c.darkness),
     sun.dir[0] * Math.cos(el), sun.dir[1] * Math.cos(el), Math.sin(el), s.filmGrain ? 1 : 0,
     sun.color[0] * sun.intensity, sun.color[1] * sun.intensity, sun.color[2] * sun.intensity, c.hurt]);
+  u[28] = s.colorGrading ? 1 : 0;
   lights.slice(0, WGPU_MAX_LIGHTS).forEach((l, i) => {
     u.set([l.x, l.y, l.z, l.radius], (8 + i) * 4);
     u.set([l.r * l.intensity, l.g * l.intensity, l.b * l.intensity, l.type === 1 ? 1 : 0], (8 + WGPU_MAX_LIGHTS + i) * 4);

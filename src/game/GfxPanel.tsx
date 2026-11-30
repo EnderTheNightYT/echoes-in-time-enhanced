@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from 'react';
 import { gfxStore, type GfxSettings, type Level, type Preset } from './gfx/settings';
 import type { HudStats } from './gfx/hybrid';
@@ -24,7 +25,7 @@ export function GfxPanel({ stats }: { stats: () => HudStats | null }) {
     <div className="font-pixel space-y-3 text-xs">
       <div className="title-gothic text-lg text-primary">GRÁFICOS</div>
       <div className="flex flex-wrap gap-1">{PRESETS.map(([p, n]) => (
-        <button key={p} type="button" className={`border px-2 py-1 ${s.preset === p ? 'border-primary text-primary' : 'border-border'}`} onClick={() => set({ preset: p })}>{n}</button>))}</div>
+        <Button variant="outline" size="sm" key={p} type="button" className={`border px-2 py-1 ${s.preset === p ? 'border-primary text-primary' : 'border-border'}`} onClick={() => set({ preset: p })}>{n}</Button>))}</div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="flex items-center justify-between gap-2">Motor
           <select className="bg-background border border-border px-1" value={s.backend} onChange={e => set({ backend: e.target.value as GfxSettings['backend'] })}>
@@ -32,6 +33,9 @@ export function GfxPanel({ stats }: { stats: () => HudStats | null }) {
           </select></label>
         <label className="flex items-center justify-between gap-2">Escala de render {Math.round(s.renderScale * 100)}%
           <input type="range" min={0.5} max={1} step={0.05} value={s.renderScale} onChange={e => set({ renderScale: +e.target.value })} /></label>
+        {tog('reducedMotion', 'Reducir mareo (cámara estable)')}
+        <label className="flex items-center justify-between gap-2">Campo de visión {s.fieldOfView}°
+          <input aria-label="Campo de visión" type="range" min={70} max={100} step={1} value={s.fieldOfView} onChange={e => set({ fieldOfView: +e.target.value })} /></label>
         {tog('dynamicResolution', 'Resolución dinámica')}
         {lvl('shadowQuality', 'Sombras', LV_OFF)}
         {lvl('ambientOcclusion', 'Oclusión ambiental', LV_OFF)}
