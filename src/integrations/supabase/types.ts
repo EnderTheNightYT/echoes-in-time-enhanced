@@ -562,6 +562,20 @@ export type Database = {
         Returns: Json
       }
       mp_record_match: { Args: { payload: Json }; Returns: boolean }
+      my_discord: {
+        Args: never
+        Returns: {
+          discord: string
+          discord_hidden: boolean
+        }[]
+      }
+      public_discords: {
+        Args: { _ids: string[] }
+        Returns: {
+          discord: string
+          id: string
+        }[]
+      }
       record_weapon_find: {
         Args: {
           _acc: number

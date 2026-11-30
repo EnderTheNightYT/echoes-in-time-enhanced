@@ -170,10 +170,10 @@ export async function loadLiveRuns() {
 
 export async function loadProfiles(ids: string[]) {
   if (!ids.length) return {} as Record<string, { discord: string }>;
-  const { data } = await supabase.from("profiles").select("id, discord, discord_hidden").in("id", ids.slice(0, 300));
-  return Object.fromEntries((data ?? []).map((p) => [p.id, { discord: p.discord_hidden ? "" : p.discord }]));
+  const { data } = await supabase.rpc("public_discords", { _ids: ids.slice(0, 300) });
+  return Object.fromEntries((data ?? []).map((p) => [p.id, { discord: p.discord }]));
 }
-export async function getMyDiscord() { const u = currentUser; if (!u) return { discord: "", hidden: false }; const { data } = await supabase.from("profiles").select("discord, discord_hidden").eq("id", u.id).maybeSingle(); return { discord: data?.discord ?? "", hidden: data?.discord_hidden ?? false }; }
+export async function getMyDiscord() { const u = currentUser; if (!u) return { discord: "", hidden: false }; const { data: rows } = await supabase.rpc("my_discord"); const data = rows?.[0]; return { discord: data?.discord ?? "", hidden: data?.discord_hidden ?? false }; }
 export async function setDiscordHidden(hidden: boolean) { const u = currentUser; if (!u) return false; const { error } = await supabase.from("profiles").update({ discord_hidden: hidden }).eq("id", u.id); return !error; }
 export async function setMyDiscord(v: string) { const u = currentUser; if (!u) return false; const { error } = await supabase.from("profiles").update({ discord: v.trim().slice(0, 40) }).eq("id", u.id); return !error; }
 
