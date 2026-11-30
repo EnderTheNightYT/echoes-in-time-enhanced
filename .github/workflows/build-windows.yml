@@ -1,0 +1,59 @@
+name: Compilar ejecutable de Windows (.exe)
+on:
+  workflow_dispatch:
+
+env:
+  SITE: https://ars-anima-project-beta.lovable.app
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: "src-tauri -> target" }
+
+      - name: Audio y sprites locales (el juego queda 100 % offline)
+        run: |
+          set -e
+          mkdir -p public/audio public/sprites
+          [ -f public/audio/bell.mp3 ] || curl -fL --retry 3 -o public/audio/bell.mp3 "$SITE/__l5e/assets-v1/1c9c64b8-0631-4336-b885-c44f630d1bcc/the-bell-that-never-rings-floor-one.mp3"
+          [ -f public/sprites/atlas.png ] || curl -fL --retry 3 -o public/sprites/atlas.png "$SITE/__l5e/assets-v1/cc10c93f-4629-46ce-9c80-0a99a87a0c7e/el_desconocido_atlas.png"
+          sed -i 's#"url": *"[^"]*"#"url": "/audio/bell.mp3"#' src/assets/the-bell-that-never-rings-floor-one.mp3.asset.json
+          sed -i 's#"url": *"[^"]*"#"url": "/sprites/atlas.png"#' src/assets/player/el_desconocido_atlas.png.asset.json
+
+      - name: Adaptar el proyecto (SPA local)
+        run: python scripts/adapt-spa.py
+
+      - name: Instalar dependencias
+        run: |
+          npm install --no-audit --no-fund --legacy-peer-deps
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @tauri-apps/cli@2
+
+      - name: Compilar el juego (modo SPA)
+        run: npx vite build
+
+      - name: Preparar carpeta www
+        run: |
+          set -e
+          [ -d .output/public ] || { echo "ERROR: no existe .output/public"; exit 1; }
+          rm -rf www && mkdir www && cp -r .output/public/. www/
+          if [ ! -f www/index.html ]; then
+            if [ -f www/_shell.html ]; then cp www/_shell.html www/index.html; else echo "ERROR: no se generó index.html"; exit 1; fi
+          fi
+
+      - name: Compilar ejecutable con Tauri
+        run: npx tauri build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ars-anima-windows
+          path: |
+            src-tauri/target/release/ars-anima.exe
+            src-tauri/target/release/bundle/nsis/*.exe

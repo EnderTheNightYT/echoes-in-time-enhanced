@@ -1,0 +1,98 @@
+name: Compilar APK
+on:
+  workflow_dispatch:
+
+env:
+  SITE: https://ars-anima-project-beta.lovable.app
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+
+      - name: Descargar audio y sprites originales desde el juego publicado
+        run: |
+          set -e
+          mkdir -p public/audio public/sprites
+          [ -f public/audio/bell.mp3 ] || curl -fL --retry 3 -o public/audio/bell.mp3 "$SITE/__l5e/assets-v1/1c9c64b8-0631-4336-b885-c44f630d1bcc/the-bell-that-never-rings-floor-one.mp3"
+          [ -f public/sprites/atlas.png ] || curl -fL --retry 3 -o public/sprites/atlas.png "$SITE/__l5e/assets-v1/cc10c93f-4629-46ce-9c80-0a99a87a0c7e/el_desconocido_atlas.png"
+          ls -la public/audio public/sprites
+          sed -i 's#"url": *"[^"]*"#"url": "/audio/bell.mp3"#' src/assets/the-bell-that-never-rings-floor-one.mp3.asset.json
+          sed -i 's#"url": *"[^"]*"#"url": "/sprites/atlas.png"#' src/assets/player/el_desconocido_atlas.png.asset.json
+
+      - name: Adaptar el proyecto para el APK
+        run: |
+          set -e
+          cat > src/mobile-bridge.ts <<'TS'
+          const REMOTE = "https://ars-anima-project-beta.lovable.app";
+          declare global { interface Window { Capacitor?: { isNativePlatform?: () => boolean } } }
+          if (typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.()) {
+            const original = window.fetch.bind(window);
+            window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+              try {
+                const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+                const path = raw.startsWith(location.origin) ? raw.slice(location.origin.length) : raw;
+                if (path.startsWith("/_serverFn") || path.startsWith("/api/")) {
+                  if (!navigator.onLine) return Promise.reject(new TypeError("offline"));
+                  return original(typeof input === "string" || input instanceof URL ? REMOTE + path : new Request(REMOTE + path, input), init);
+                }
+              } catch { /* fetch normal */ }
+              return original(input, init);
+            };
+          }
+          export {};
+          TS
+          cat > capacitor.config.json <<'JSON'
+          { "appId": "com.arsanima.il_inconnu", "appName": "Ars Anima", "webDir": "www", "backgroundColor": "#0b0508", "server": { "androidScheme": "https" } }
+          JSON
+          python3 - <<'PY'
+          p = "vite.config.ts"; s = open(p).read()
+          if "spa:" not in s:
+              s = s.replace("  tanstackStart: {\n", "  tanstackStart: {\n    spa: { enabled: true, prerender: { outputPath: \"/index.html\" } },\n", 1)
+              open(p, "w").write(s)
+          p = "src/routes/__root.tsx"; s = open(p).read()
+          if "mobile-bridge" not in s:
+              s = s.replace('import appCss from "../styles.css?url";', 'import "../mobile-bridge";\nimport appCss from "../styles.css?url";', 1)
+              open(p, "w").write(s)
+          PY
+          grep -n "spa:" vite.config.ts; grep -n "mobile-bridge" src/routes/__root.tsx
+
+      - name: Instalar dependencias
+        run: |
+          npm install --no-audit --no-fund --legacy-peer-deps
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Compilar el juego (modo SPA)
+        run: npx vite build
+
+      - name: Preparar carpeta www
+        run: |
+          set -e
+          echo "== contenido de .output =="; find .output -maxdepth 3 | head -60
+          [ -d .output/public ] || { echo "ERROR: no existe .output/public"; exit 1; }
+          rm -rf www && mkdir www && cp -r .output/public/. www/
+          if [ ! -f www/index.html ]; then
+            if [ -f www/_shell.html ]; then cp www/_shell.html www/index.html; else echo "ERROR: no se generó index.html"; exit 1; fi
+          fi
+          ls -la www | head -30
+
+      - name: Crear proyecto Android (horizontal y pantalla completa)
+        run: |
+          set -e
+          npx cap add android
+          sed -i '0,/<activity/s//<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+          sed -i '/<style name="AppTheme.NoActionBar"/a \        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>' android/app/src/main/res/values/styles.xml
+          npx cap sync android
+
+      - name: Compilar APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ars-anima-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

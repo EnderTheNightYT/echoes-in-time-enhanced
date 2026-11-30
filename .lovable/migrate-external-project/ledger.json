@@ -1,0 +1,9 @@
+[
+  {"capability":"code","source":"ars.-anima-il.-icconnu.-main.zip","outcome":"migrate","status":"verified","next_action":"none (77 test files pass, game boots)"},
+  {"capability":"schema","source":"drizzle/migrations/0005","outcome":"migrate","status":"verified","next_action":"none"},
+  {"capability":"records","source":"previous Lovable Cloud (runs, cloud_saves, profiles, comments)","outcome":"migrate","status":"pending","next_action":"ask user if old rankings/saves must be moved; needs per-table CSV export"},
+  {"capability":"auth identities","source":"Google sign-in","outcome":"migrate","status":"pending","next_action":"Google provider enabled; old accounts not imported (users sign in again, cloud saves merge from local)"},
+  {"capability":"media assets","source":"player atlas + floor-1 song","outcome":"migrate","status":"verified","next_action":"none (re-hosted for this project)"},
+  {"capability":"AI features","source":"barks, quests, pad advice, encounters, weapon advisor, titles, narrative","outcome":"migrate","status":"verified","next_action":"narrative shares the verified title path"},
+  {"capability":"multiplayer","source":"new request","outcome":"new","status":"pending","next_action":"awaiting plan approval"}
+]
