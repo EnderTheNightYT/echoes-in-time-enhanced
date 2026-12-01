@@ -92,6 +92,8 @@ export interface Item {
   // weapon
   base?: WeaponBase; dmgMult?: number; crit?: number; affixes?: AffixId[]; acc?: number;
   dur?: number; durMax?: number; wlvl?: number;
+  practiceXp?: number; practiceAt?: number; practiceDisabled?: boolean;
+  components?: string[]; componentBase?: WeaponBase;
   // armor
   def?: number;
   id?: string; mag?: number; magMax?: number;

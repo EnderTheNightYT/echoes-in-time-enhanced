@@ -48,6 +48,7 @@ export function upgradeCost(it: Item): Cost { const l = (it.wlvl ?? 0) + 1; retu
 export function upgradeGold(it: Item) { return WEAR.upgradeGold * ((it.wlvl ?? 0) + 1) + it.rarity * 20; }
 export function upgrade(it: Item) {
   if (!canUpgrade(it)) return false;
+  it.practiceXp = 0;
   it.wlvl = (it.wlvl ?? 0) + 1; it.dmgMult = +((it.dmgMult ?? 1) + WEAR.levelDamage).toFixed(2); it.crit = (it.crit ?? 0) + WEAR.levelCrit;
   ensureWear(it); repair(it); return true;
 }

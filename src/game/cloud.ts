@@ -1,4 +1,5 @@
 /** Cuenta Google + guardado en la nube + tabla mundial. */
+import "./desktop-session";
 import type { Item } from "./data";
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -79,7 +80,13 @@ function start() {
     const prev = currentUser?.id; currentUser = session?.user ?? null; listeners.forEach((l) => l(currentUser));
     if (event === "SIGNED_IN" && currentUser && prev !== currentUser.id) void pullSave(currentUser);
   });
-  window.setInterval(() => void pushSave(), 45000);
+  const receiveDesktop = async () => {
+    const pair=await window.arsDesktop?.takeSession();if(!pair)return;
+    const {error}=await supabase.auth.setSession(pair);
+    if(error)setSync({status:"error"});
+  };
+  window.arsDesktop?.onSession(()=>void receiveDesktop());void receiveDesktop();
+  window.setInterval(() => { try { beforeSync(); } catch {} void pushSave(); }, 45000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void pushSave(); });
 }
 
@@ -90,6 +97,7 @@ export function useAccount() {
 }
 
 export async function signInGoogle() {
+  if(window.arsDesktop){const r=await window.arsDesktop.signIn();return r.error??"";}
   const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
   return r.error ? String(r.error.message ?? r.error) : "";
 }

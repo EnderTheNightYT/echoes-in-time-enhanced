@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { gfxStore } from "./gfx/settings";
+import { practiceWeapon, installComponent, removeComponent, weaponRecipe } from "./weapon-development";
 import { applyFloor, captureFloor, type FloorState } from "./floor-save";
 import { ChronicleKeeper, type Metric } from './chronicles';
 import { readPlayer } from './run-save';
@@ -1447,7 +1448,9 @@ export class Game {
     if (this.buff().lifesteal) this.heal(dmg * this.buff().lifesteal);
     this.track("hits", 1, `${w.name}${crit ? " · crítico" : ""}`, { critical: crit, ranged, aerial: sit === "CRÍTICO AÉREO", dash: sit === "CRÍTICO EN DASH", weapon: w.base.type }); e.chronicleAmbush = sit === "ASESINATO" || sit === "SORPRESA";
     this.combo++; if (this.combo % 5 === 0) this.onSound("combo"); this.track("comboRecord", this.combo, "ataques consecutivos"); if (this.combo % 5 === 0) this.track("combos", 1, "cinco ataques consecutivos"); if (this.combo % 5 === 0) this.score.gain("attackCombo", Math.min(4, this.combo / 5)); if (this.score.mechHit(this.time)) this.track("combos", 1, "tres mecánicas distintas en tres segundos", { complex: true }); this.comboT = 3 + (this.cls.id === "duelista" ? 1.5 : 0); this.gainXp(2 + Math.min(6, Math.floor(this.combo/3)), "combo");
+    const hpBefore=e.hp;
     this.damageEnemy(e, dmg, brk, { melee: !ranged, critical: crit, style: meleeStyle(w.base.type) });
+    if(practiceWeapon(w,this.time,Math.max(0,hpBefore-e.hp))){this.msg(`${w.name} sube a +${w.wlvl} por uso. Se mantienen los materiales.`);this.onSound("level");}
     if (aff.includes("SANGRANTE")) e.bleed = 4;
     if (aff.includes("INCANDESCENTE") || this.hasP("ceniza") || this.activePact?.id === "ceniza") e.burn = 4;
     if (aff.includes("TOXICA")) e.poison = 6;
@@ -1873,8 +1876,9 @@ export class Game {
     if (this.has(id) || this.sp < s.cost || (s.req && !this.has(s.req))) return;
     this.sp -= s.cost; this.score.gain("skill"); this.skills.add(id); this.recalc();
   }
-  canCraft(id: string) { const r = RECIPES.find(x => x.id === id); if (!r) return false; const n = this.cls.id === 'alquimista' ? 2 : 1; const added = (id === 'municion' ? .6 : SUPPLY_WEIGHT[id] ?? 1) * n - Object.values(r.needs).reduce((a, b) => a + b * .25, 0); return this.canCarry(added) && Object.entries(r.needs).every(([k, v]) => (this.mats[k] ?? 0) >= v); }
+  canCraft(id: string) { if(id.startsWith("weapon:")){const r=weaponRecipe(id.slice(7));return !!r&&this.canCarry(itemWeight({kind:"weapon",base:r.base}))&&Object.entries(r.cost).every(([k,v])=>(this.mats[k]??0)>=v);} const r = RECIPES.find(x => x.id === id); if (!r) return false; const n = this.cls.id === 'alquimista' ? 2 : 1; const added = (id === 'municion' ? .6 : SUPPLY_WEIGHT[id] ?? 1) * n - Object.values(r.needs).reduce((a, b) => a + b * .25, 0); return this.canCarry(added) && Object.entries(r.needs).every(([k, v]) => (this.mats[k] ?? 0) >= v); }
   craft(id: string) {
+    if(id.startsWith("weapon:")){const r=weaponRecipe(id.slice(7));if(!r||!this.canCraft(id)||!payCost(this.mats,r.cost))return false;const w=this.makeWeapon(r.base.type,0);w.base={...r.base,dice:[...r.base.dice]};w.affixes=[];w.name=`${r.base.type} de Forja`;w.mag=0;w.magMax=r.base.magazine??0;this.bag.push(w);this.questEvent("craft");this.onSound("craft");this.msg(`Fabricas ${w.name}.`);this.saveRun();return true;}
     if (!this.canCraft(id)) return; const r = RECIPES.find((x) => x.id === id); if (!r) return;
     Object.entries(r.needs).forEach(([k, v]) => (this.mats[k] -= v));
     const n = this.cls.id === "alquimista" ? 2 : 1;
@@ -2641,9 +2645,12 @@ export class Game {
   /** Busca un arma propia (equipada o en mochila). */
   ownItem(uid: number) { return [this.melee, this.ranged, this.armor, ...this.bag].find(it => it?.uid === uid) ?? null; }
   /** Herrería: reparar, subir nivel o añadir efecto, pagando materiales o oro (mercader). */
-  smith(uid: number, action: "repair" | "upgrade" | "enchant", pay: "mats" | "gold", affix?: AffixId) {
+  smith(uid: number, action: string, pay: "mats" | "gold", affix?: AffixId) {
     const it = this.ownItem(uid); if (!it || it.kind !== "weapon") return false;
     ensureWear(it);
+    if(action==="practice:on"||action==="practice:off"){it.practiceDisabled=action==="practice:off";this.saveRun();return true;}
+    if(action.startsWith("component:")||action.startsWith("remove:")){if(pay!=="mats")return false;const ok=action.startsWith("component:")?installComponent(it,action.slice(10),this.mats):removeComponent(it,action.slice(7));if(ok){this.onSound("craft");this.msg(`${it.name}: componentes actualizados.`);this.saveRun();}return ok;}
+    if(!["repair","upgrade","enchant"].includes(action))return false;
     const cost = action === "repair" ? repairCost(it) : action === "upgrade" ? upgradeCost(it) : enchantCost(it);
     const gold = action === "repair" ? repairGold(it) : action === "upgrade" ? upgradeGold(it) : enchantGold(it);
     if (action === "repair" && !Object.keys(cost).length) return false;
@@ -2653,7 +2660,7 @@ export class Game {
     else if (!payCost(this.mats, cost)) return false;
     this.onSound("craft"); if (action === "repair") { repair(it); this.msg(`${it.name} reparada.`); }
     else if (action === "upgrade") { upgrade(it); this.msg(`${it.name} sube a +${it.wlvl}.`); }
-    else { enchant(it, affix!); this.msg(`${it.name} gana ${affix}.`); }
+    else if(affix) { enchant(it, affix); this.msg(`${it.name} gana ${affix}.`); }
     this.onSound("pickup"); this.recalc(); this.saveRun(); return true;
   }
   /** Lanza una bomba en parábola hacia arriba que cae sobre el jugador. */
@@ -2686,7 +2693,7 @@ export class Game {
       const a = baseAng + off + (Math.random() - .5) * (prof.pellets > 1 ? (this.aiming ? .04 : .07) * steady : jitter) + (Math.random() - .5) * tremor * 2;
       const pitch = basePitch + (Math.random() - .5) * (tremor + (prof.pellets > 1 ? .07 : 0));
       const spd = prof.speed * (prof.pellets > 1 ? .9 + Math.random() * .2 : 1);
-      this.projs.push({ x: this.px, y: this.py, z: .5 + this.pz - (this.crouching ? .22 : 0), dz: Math.sin(pitch) * spd, dx: Math.cos(a) * Math.cos(pitch) * spd, dy: Math.sin(a) * Math.cos(pitch) * spd, life: range / spd, dmg: 0, friendly: true, color: w.base.color, pierce: prof.pierce || this.has("eco") || this.cls.id === "resonante", weapon: w, attackMult: mult * prof.damageMult, precision, hitIds: new Set(), sprite: prof.sprite, size: prof.size, bounces: Math.max(RICOCHET.bounces, prof.bounces), wave: prof.wave, falloff: prof.falloff, ox: this.px, oy: this.py, range });
+      this.projs.push({ x: this.px, y: this.py, z: .5 + this.pz - (this.crouching ? .22 : 0), dz: Math.sin(pitch) * spd, dx: Math.cos(a) * Math.cos(pitch) * spd, dy: Math.sin(a) * Math.cos(pitch) * spd, life: range / spd, dmg: 0, friendly: true, color: w.base.color, pierce: prof.pierce || w.components?.includes("prism") || this.has("eco") || this.cls.id === "resonante", weapon: w, attackMult: mult * prof.damageMult, precision, hitIds: new Set(), sprite: prof.sprite, size: prof.size, bounces: Math.max(RICOCHET.bounces, prof.bounces), wave: prof.wave, falloff: prof.falloff, ox: this.px, oy: this.py, range });
     }
   }
   /** Repara estado inválido (NaN/infinitos) que puede dejar una muerte o explosión y que congelaba la partida. */

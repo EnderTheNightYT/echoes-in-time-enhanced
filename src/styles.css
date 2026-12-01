@@ -731,3 +731,7 @@ html.rgb-mode .title-gothic, html.rgb-mode .drop-glow { animation: rgb-hue 4s li
   .game-root[data-platform="mobile"] .tc-aux { grid-template-columns: repeat(5, 30px); gap: 12px; right: 200px; bottom: 12px; }
   .game-root[data-platform="mobile"] .tc-move { bottom: 124px; gap: 14px; }
 }
+
+.google-sign-in { background: #131314; border: 1px solid #8E918F; color: #E3E3E3; padding: 0 12px; gap: 10px; font-family: var(--font-sans); font-size: 14px; font-weight: 500; line-height: 20px; }
+.google-sign-in:hover { background: #131314; color: #E3E3E3; }
+.theme-light .google-sign-in { background: #FFFFFF; border-color: #747775; color: #1F1F1F; }

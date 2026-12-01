@@ -188,3 +188,10 @@
 - [x] Optimizar vistas externas con resolución adaptable y sombras limitadas.
 - [x] Adaptar tratamiento de color de ABERRANT DREAMS en los tres caminos gráficos y documentar límites.
 - [x] Entregar descarga de Windows actualizada y comprobar el contenido.
+
+## Solicitud actual: PC online y evolución de armas
+- [ ] Acceso Google desde Windows con devolución segura al juego y progreso sincronizado.
+- [ ] Componentes de armas y mejoras con materiales en la forja existente.
+- [ ] Evolución lenta por uso real como alternativa al gasto de materiales, con pruebas.
+- [ ] Renovar el paquete de Windows y verificar los flujos disponibles.
+- [ ] Generar APK Android instalable después de PC y armas, con acceso y guardado compatibles.
